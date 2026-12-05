@@ -22,6 +22,14 @@ Then build with:
     qmake hairless-midiserial.pro
     make
 
+## MIDI baud rate (31250)
+
+The serial settings include 31250 baud, the standard MIDI rate, for devices whose MIDI input is
+wired to a UART at that speed (for example a USB serial adapter connected to an AVR's UART).
+Most USB serial adapters (FTDI, CH340, CP210x, PL2303) support it. On Linux it is set with the
+termios2 interface and on macOS with the IOSSIOSPEED ioctl; on Windows it is passed straight to
+the driver.
+
 The Qt package should contain all dependencies, the graphical IDE "Qt Creator" or the program "qmake" can be used to compile the project hairless-midiserial.pro.
 
 On Windows I recommend building with the [MingGW compiler](http://www.mingw.org/), Visual Studio has not been tested. Neither the MinGW site nor Qt's new owners Digia still distribute older MinGW builds, and MinGW 4.7 is too new for precompiled Qt 4.7.x, so it can be a bit hard to find a prebuilt combination that work. Recently I downloaded `mingw-static-4.4.5-all.7z` from [this Google Code project](https://code.google.com/p/qp-gcc/downloads/list), and can confirm that works.

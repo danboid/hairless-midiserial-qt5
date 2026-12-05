@@ -61,31 +61,10 @@ macx {
 }
 # linux has no baked-in icon support, but we load a resource to use as a window icon
 
-# qextserialport
+# qextserialport (its own .pri file lists the right sources and libraries for each platform)
 
-HEADERS                 += libraries/qextserialport/src/qextserialport.h \
-                          libraries/qextserialport/src/qextserialenumerator.h \
-                          libraries/qextserialport/src/qextserialport_global.h
-SOURCES                 += libraries/qextserialport/src/qextserialport.cpp \
-                           libraries/qextserialport/src/qextserialenumerator.cpp
-
-unix:SOURCES           += libraries/qextserialport/src/qextserialport_unix.cpp
-unix:!macx:SOURCES     += libraries/qextserialport/src/qextserialenumerator_linux.cpp
-unix:!macx:LIBS        += -ludev
-
-macx {
-  SOURCES          += libraries/qextserialport/src/qextserialenumerator_osx.cpp
-  LIBS             += -framework IOKit -framework CoreFoundation
-}
-
-win32 {
-  SOURCES          += libraries/qextserialport/src/win_qextserialport.cpp \
-                      libraries/qextserialport/src/qextserialenumerator_win.cpp
-  DEFINES          += WINVER=0x0501 # needed for mingw to pull in appropriate dbt business...probably a better way to do this
-  LIBS             += -lsetupapi
-}
-
-INCLUDEPATH += libraries/qextserialport/src/
+CONFIG += qesp_linux_udev
+include(libraries/qextserialport/src/qextserialport.pri)
 
 # RtMidi
 
@@ -115,6 +94,18 @@ macx {
         CoreAudio \
         -framework \
         CoreFoundation
+}
+
+# Custom (non-standard) baud rates, e.g. 31250 for MIDI
+HEADERS += src/CustomBaud.h
+linux-* {
+   SOURCES += src/CustomBaud_linux.cpp
+}
+win32 {
+   SOURCES += src/CustomBaud_win32.cpp
+}
+macx {
+   SOURCES += src/CustomBaud_osx.cpp
 }
 
 # PortLatency

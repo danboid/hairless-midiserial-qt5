@@ -1,6 +1,7 @@
 #include "settingsdialog.h"
 #include "ui_settingsdialog.h"
 #include "Settings.h"
+#include "CustomBaud.h"
 
 static void selectByData(QComboBox *box, int dataValue) {
   for(int i = 0; i < box->count(); i++) {
@@ -36,6 +37,7 @@ static void populateBaudRate(QComboBox *box, BaudRateType initialValue)
     box->addItem("14400", BAUD14400);
 #endif
     box->addItem("19200", BAUD19200);
+    box->addItem("31250 (MIDI)", BAUD_MIDI);
     box->addItem("38400", BAUD38400);
 #ifdef Q_OS_WIN32
     box->addItem("56000", BAUD56000);

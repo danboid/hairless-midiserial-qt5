@@ -1,5 +1,6 @@
 #include "Bridge.h"
 #include "qextserialenumerator.h"
+#include "CustomBaud.h"
 #include <QList>
 #include <QVector>
 #include <QIODevice>
@@ -89,9 +90,24 @@ void Bridge::attach(QString serialName, PortSettings serialSettings, int midiInP
         latency->fixLatency();
 
         emit displayMessage(QString("Opening serial port '%1'...").arg(serialName));
+        // Rates such as 31250 (MIDI) can't be set through qextserialport on Linux/macOS, so
+        // open at a standard placeholder rate and then switch to the real rate.
+        int customBaud = (int)serialSettings.BaudRate;
+        bool needsCustomBaud = CustomBaud::isCustom(customBaud);
+        if(needsCustomBaud) {
+            serialSettings.BaudRate = BAUD38400;
+        }
         this->serial = new QextSerialPort(serialName, serialSettings);
         connect(this->serial, SIGNAL(readyRead()), this, SLOT(onSerialAvailable()));
         this->serial->open(QIODevice::ReadWrite|QIODevice::Unbuffered);
+        if(needsCustomBaud && this->serial->isOpen()) {
+            QString message;
+            if(CustomBaud::apply(serialName, customBaud, message)) {
+                emit debugMessage(message);
+            } else {
+                emit displayMessage(message);
+            }
+        }
         attachTime = QTime::currentTime();
         this->serial->moveToThread(workerThread);
     }
