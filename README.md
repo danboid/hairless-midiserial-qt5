@@ -10,7 +10,17 @@ Please see that page for information on running and using Hairless Midiserial, a
 
 Hairless uses git submodules for library dependencies, so you should use `git clone --recursive URL` when cloning from Github. Alternatively, you can run `git submodule update --init` in order to fetch the submodules to an already-cloned directory.
 
-Hairless Midiserial Bridge release 0.4 was built with Qt 4.7.3. It's also been built and run under Qt 4.7.4 & 4.8.6. Newer Qt version 5.0 will probably require code changes in order to compile and/or run.
+Hairless Midiserial Bridge release 0.4 was built with Qt 4.7.3. It's also been built and run under Qt 4.7.4 & 4.8.6. The project also builds with Qt 5 (tested with Qt 5.15).
+
+On Debian/Ubuntu, the Qt 5 build dependencies can be installed with:
+
+    sudo apt install qtbase5-dev qtbase5-dev-tools libasound2-dev libudev-dev
+
+Then build with:
+
+    git submodule update --init
+    qmake hairless-midiserial.pro
+    make
 
 The Qt package should contain all dependencies, the graphical IDE "Qt Creator" or the program "qmake" can be used to compile the project hairless-midiserial.pro.
 

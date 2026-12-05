@@ -5,6 +5,7 @@
 #-------------------------------------------------
 
 QT       += core gui
+greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
 TARGET = hairless-midiserial
 TEMPLATE = app
@@ -39,7 +40,7 @@ INCLUDEPATH += src/
 
 # Universal binary for OS X
 
-macx {
+macx:lessThan(QT_MAJOR_VERSION, 5) {
     CONFIG += ppc x86
 }
 
@@ -97,7 +98,7 @@ SOURCES +=    libraries/rtmidi/RtMidi.cpp \
 INCLUDEPATH += libraries/rtmidi/
 
 linux-* { # linux doesn't get picked up, not sure what else to use
-  DEFINES += __LINUX_ALSASEQ__
+  DEFINES += __LINUX_ALSA__
   CONFIG += link_pkgconfig x11
   PKGCONFIG += alsa
   LIBS += -lpthread
