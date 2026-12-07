@@ -81,7 +81,7 @@ INCLUDEPATH += libraries/rtmidi/
 
 linux-* { # linux doesn't get picked up, not sure what else to use
   DEFINES += __LINUX_ALSA__
-  CONFIG += link_pkgconfig x11
+  CONFIG += link_pkgconfig
   PKGCONFIG += alsa
   LIBS += -lpthread
 }
