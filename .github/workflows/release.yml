@@ -56,6 +56,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8   # Qt expects a UTF-8 locale, and the container has none set
     defaults:
       run:
         shell: bash
@@ -64,7 +65,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            git ca-certificates build-essential dpkg-dev \
+            git ca-certificates build-essential dpkg-dev pkg-config \
             qt6-base-dev qt6-base-dev-tools qmake6 ${{ matrix.serialport }} \
             libgl-dev libasound2-dev libudev-dev
 
