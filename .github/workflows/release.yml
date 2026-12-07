@@ -1,0 +1,265 @@
+# Builds Hairless MIDI<->Serial Bridge with Qt 6 for Windows, macOS (Intel and
+# Apple Silicon) and Ubuntu 22.04 and 26.04, and attaches the packages to a
+# GitHub release.
+#
+# Runs when a tag starting with "v" is pushed (for example v0.5), and can also
+# be started by hand from the Actions tab ("Run workflow"). Manual runs build
+# the packages and keep them as workflow artifacts, but don't make a release.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Qt version for the Windows and macOS builds (Ubuntu uses its own Qt 6 packages)
+  QT_VERSION: '6.8.3'
+
+jobs:
+  version:
+    name: Work out version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0~dev${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
+  ubuntu:
+    name: Ubuntu ${{ matrix.release }} (.deb)
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - release: '22.04'
+            serialport: libqt6serialport6-dev   # Qt 6.2
+          - release: '26.04'
+            serialport: qt6-serialport-dev      # Qt 6.10
+    # Build inside the official Ubuntu image, so each package is built against
+    # that release's libraries, whatever Ubuntu version GitHub's runners use.
+    runs-on: ubuntu-latest
+    container: ubuntu:${{ matrix.release }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential dpkg-dev \
+            qt6-base-dev qt6-base-dev-tools qmake6 ${{ matrix.serialport }} \
+            libgl-dev libasound2-dev libudev-dev
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build
+        run: |
+          mkdir build && cd build
+          qmake6 ../hairless-midiserial.pro CONFIG+=release HAIRLESS_VERSION="$VERSION"
+          make -j"$(nproc)"
+
+      - name: Package
+        run: |
+          pkg=pkg
+          install -Dm755 build/hairless-midiserial "$pkg/usr/bin/hairless-midiserial"
+          strip "$pkg/usr/bin/hairless-midiserial"
+          for size in 16 32 48 512; do
+            install -Dm644 "images/icon${size}.png" \
+              "$pkg/usr/share/icons/hicolor/${size}x${size}/apps/hairless-midiserial.png"
+          done
+          install -Dm644 /dev/stdin "$pkg/usr/share/applications/hairless-midiserial.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Hairless MIDI<->Serial Bridge
+          Comment=Connect serial devices to MIDI applications
+          Exec=hairless-midiserial
+          Icon=hairless-midiserial
+          Terminal=false
+          Categories=AudioVideo;Audio;Midi;
+          EOF
+          install -Dm644 LICENSE "$pkg/usr/share/doc/hairless-midiserial/copyright"
+
+          # Work out library dependencies from the binary
+          mkdir -p debian
+          printf 'Source: hairless-midiserial\n\nPackage: hairless-midiserial\nArchitecture: any\n' > debian/control
+          depends="$(dpkg-shlibdeps -O "$pkg/usr/bin/hairless-midiserial" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')"
+          test -n "$depends"
+          rm -rf debian
+
+          mkdir -p "$pkg/DEBIAN"
+          cat > "$pkg/DEBIAN/control" <<EOF
+          Package: hairless-midiserial
+          Version: $VERSION
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Depends: $depends
+          Installed-Size: $(du -sk "$pkg/usr" | cut -f1)
+          Maintainer: ${GITHUB_REPOSITORY_OWNER} <${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com>
+          Homepage: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}
+          Description: Hairless MIDI<->Serial Bridge
+           Connects serial devices (such as Arduinos or USB serial adapters)
+           to MIDI applications, including at the MIDI baud rate of 31250.
+          EOF
+          cat "$pkg/DEBIAN/control"
+
+          mkdir -p dist
+          dpkg-deb --root-owner-group --build "$pkg" \
+            "dist/hairless-midiserial_${VERSION}_ubuntu${{ matrix.release }}_amd64.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-${{ matrix.release }}
+          path: dist/*
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    # Qt's official macOS binaries contain both architectures, so both packages
+    # are built on the Apple Silicon runner. They run on macOS 12 or later.
+    runs-on: macos-15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt ${{ env.QT_VERSION }}
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: mac
+          target: desktop
+          arch: clang_64
+          modules: qtserialport
+          dir: ${{ runner.temp }}
+          cache: true
+
+      - name: Build
+        run: |
+          mkdir build && cd build
+          qmake ../hairless-midiserial.pro CONFIG+=release HAIRLESS_VERSION="$VERSION" \
+            QMAKE_APPLE_DEVICE_ARCHS=${{ matrix.arch }}
+          make -j"$(sysctl -n hw.ncpu)"
+
+      - name: Package
+        run: |
+          app=build/hairless-midiserial.app
+          macdeployqt "$app"
+          # macdeployqt changes the binaries, so sign again (ad hoc, no Apple ID).
+          # Apple Silicon Macs won't run code that isn't signed at all.
+          codesign --force --deep --sign - "$app"
+          lipo -info "$app/Contents/MacOS/hairless-midiserial"
+          lipo "$app/Contents/MacOS/hairless-midiserial" -verify_arch ${{ matrix.arch }}
+
+          mkdir -p dmg dist
+          cp -R "$app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Hairless MIDI Serial" -srcfolder dmg -ov -format UDZO \
+            "dist/hairless-midiserial-${VERSION}-macos-${{ matrix.arch }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*
+
+  windows:
+    name: Windows x64
+    needs: version
+    runs-on: windows-2022
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt ${{ env.QT_VERSION }} (MinGW 13.1)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          modules: qtserialport
+          dir: ${{ runner.temp }}
+          tools: 'tools_mingw1310,qt.tools.win64_mingw1310'
+          cache: true
+
+      - name: Use the MinGW that matches Qt
+        # The runner's own MinGW is a newer GCC that isn't compatible with Qt's binaries
+        run: |
+          mingw="$(cygpath -u "$RUNNER_TEMP")/Qt/Tools/mingw1310_64/bin"
+          test -x "$mingw/g++.exe"
+          echo "$(cygpath -w "$mingw")" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          g++ --version | head -1
+          mkdir build && cd build
+          qmake ../hairless-midiserial.pro CONFIG+=release CONFIG-=debug_and_release DESTDIR=out \
+            HAIRLESS_VERSION="$VERSION"
+          mingw32-make -j"$NUMBER_OF_PROCESSORS"
+
+      - name: Package
+        run: |
+          name="hairless-midiserial-${VERSION}-windows-x64"
+          mkdir -p "$name" dist
+          cp build/out/hairless-midiserial.exe "$name/"
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw \
+            "$name/hairless-midiserial.exe"
+          cp LICENSE "$name/LICENSE.txt"
+          7z a "dist/$name.zip" "$name"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag'
+    needs: [ubuntu, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - run: ls -l dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

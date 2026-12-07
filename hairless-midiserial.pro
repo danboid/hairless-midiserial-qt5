@@ -11,7 +11,16 @@ TEMPLATE = app
 
 DEFINES +=APPNAME=\"hairless-midiserial\"
 
-DEFINES += VERSION=\\\"0.4\\\"
+# Version shown in the About box. Release builds pass it in, e.g.
+#   qmake HAIRLESS_VERSION=0.5
+# Otherwise it comes from the nearest git tag (without a leading "v"),
+# falling back to 0.4 when git or the tags aren't available.
+isEmpty(HAIRLESS_VERSION) {
+    HAIRLESS_VERSION = $$system(git -C $$shell_quote($$PWD) describe --tags --always --dirty 2> $$QMAKE_SYSTEM_NULL_DEVICE)
+    HAIRLESS_VERSION ~= s/^v//
+}
+isEmpty(HAIRLESS_VERSION): HAIRLESS_VERSION = 0.4
+DEFINES += VERSION=\\\"$$HAIRLESS_VERSION\\\"
 
 # Main Program
 
