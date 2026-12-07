@@ -4,7 +4,6 @@
  */
 
 #include "PortLatency.h"
-#include "qextserialenumerator.h"
 extern "C" {
 #include <windows.h>
 }

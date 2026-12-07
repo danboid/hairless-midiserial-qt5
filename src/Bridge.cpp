@@ -1,6 +1,4 @@
 #include "Bridge.h"
-#include "qextserialenumerator.h"
-#include "CustomBaud.h"
 #include <QList>
 #include <QVector>
 #include <QIODevice>
@@ -79,7 +77,7 @@ Bridge::Bridge() :
 {
 }
 
-void Bridge::attach(QString serialName, PortSettings serialSettings, int midiInPort, int midiOutPort, QThread *workerThread)
+void Bridge::attach(QString serialName, SerialSettings serialSettings, int midiInPort, int midiOutPort, QThread *workerThread)
 {
     this->moveToThread(workerThread);
     if(serialName.length() && serialName != TEXT_NOT_CONNECTED) {
@@ -90,23 +88,22 @@ void Bridge::attach(QString serialName, PortSettings serialSettings, int midiInP
         latency->fixLatency();
 
         emit displayMessage(QString("Opening serial port '%1'...").arg(serialName));
-        // Rates such as 31250 (MIDI) can't be set through qextserialport on Linux/macOS, so
-        // open at a standard placeholder rate and then switch to the real rate.
-        int customBaud = (int)serialSettings.BaudRate;
-        bool needsCustomBaud = CustomBaud::isCustom(customBaud);
-        if(needsCustomBaud) {
-            serialSettings.BaudRate = BAUD38400;
-        }
-        this->serial = new QextSerialPort(serialName, serialSettings);
+        this->serial = new QSerialPort(serialName);
         connect(this->serial, SIGNAL(readyRead()), this, SLOT(onSerialAvailable()));
-        this->serial->open(QIODevice::ReadWrite|QIODevice::Unbuffered);
-        if(needsCustomBaud && this->serial->isOpen()) {
-            QString message;
-            if(CustomBaud::apply(serialName, customBaud, message)) {
-                emit debugMessage(message);
+        if(this->serial->open(QIODevice::ReadWrite)) {
+            // QSerialPort sets non-standard rates such as 31250 (MIDI) itself, on every platform
+            bool ok = this->serial->setBaudRate(serialSettings.baudRate)
+                    && this->serial->setDataBits(serialSettings.dataBits)
+                    && this->serial->setParity(serialSettings.parity)
+                    && this->serial->setStopBits(serialSettings.stopBits)
+                    && this->serial->setFlowControl(serialSettings.flowControl);
+            if(ok) {
+                emit debugMessage(QString("Serial port %1 set to %2 baud").arg(serialName).arg(this->serial->baudRate()));
             } else {
-                emit displayMessage(message);
+                emit displayMessage(QString("Failed to apply serial port settings to %1: %2").arg(serialName).arg(this->serial->errorString()));
             }
+        } else {
+            emit displayMessage(QString("Failed to open serial port %1: %2").arg(serialName).arg(this->serial->errorString()));
         }
         attachTime = QTime::currentTime();
         this->serial->moveToThread(workerThread);

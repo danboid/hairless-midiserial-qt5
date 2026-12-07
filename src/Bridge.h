@@ -14,7 +14,8 @@
 #include <QThread>
 #include "RtMidi.h"
 #include "QRtMidiIn.h"
-#include "qextserialport.h"
+#include <QSerialPort>
+#include "Settings.h"
 #include "PortLatency.h"
 
 const QString TEXT_NOT_CONNECTED = "(Not Connected)";
@@ -28,7 +29,7 @@ class Bridge : public QObject
     Q_OBJECT
 public:
     explicit Bridge();
-    void attach(QString serialName, PortSettings serialSettings, int midiInPort, int midiOutPort, QThread *workerThread);
+    void attach(QString serialName, SerialSettings serialSettings, int midiInPort, int midiOutPort, QThread *workerThread);
 
     // Destroying an existing Bridge will cleanup state & release all ports
     ~Bridge();
@@ -63,7 +64,7 @@ private:
     RtMidiOut *midiOut;
     int midiInPort;
     int midiOutPort;
-    QextSerialPort *serial;
+    QSerialPort *serial;
     PortLatency *latency;
     QTime attachTime;
 

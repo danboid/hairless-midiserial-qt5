@@ -4,8 +4,7 @@
 #
 #-------------------------------------------------
 
-QT       += core gui
-greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
+QT       += core gui widgets serialport
 
 TARGET = hairless-midiserial
 TEMPLATE = app
@@ -61,11 +60,6 @@ macx {
 }
 # linux has no baked-in icon support, but we load a resource to use as a window icon
 
-# qextserialport (its own .pri file lists the right sources and libraries for each platform)
-
-CONFIG += qesp_linux_udev
-include(libraries/qextserialport/src/qextserialport.pri)
-
 # RtMidi
 
 HEADERS +=    libraries/rtmidi/RtMidi.h \
@@ -94,18 +88,6 @@ macx {
         CoreAudio \
         -framework \
         CoreFoundation
-}
-
-# Custom (non-standard) baud rates, e.g. 31250 for MIDI
-HEADERS += src/CustomBaud.h
-linux-* {
-   SOURCES += src/CustomBaud_linux.cpp
-}
-win32 {
-   SOURCES += src/CustomBaud_win32.cpp
-}
-macx {
-   SOURCES += src/CustomBaud_osx.cpp
 }
 
 # PortLatency

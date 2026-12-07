@@ -1,6 +1,6 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
-#include "qextserialenumerator.h"
+#include <QSerialPortInfo>
 #include "Settings.h"
 #include "settingsdialog.h"
 #include "aboutdialog.h"
@@ -163,13 +163,14 @@ void MainWindow::refreshSerial()
     QString current = ui->cmbSerial->currentText();
     ui->cmbSerial->clear();
     ui->cmbSerial->addItem(TEXT_NOT_CONNECTED);
-    QList<QextPortInfo> ports = QextSerialEnumerator::getPorts();
-    for(QList<QextPortInfo>::iterator it = ports.begin(); it != ports.end(); it++) {
-        QString label = it->friendName.isEmpty() ? it->portName : it->friendName;
-#ifdef Q_OS_LINUX
-        QString portName = it->physName; // Bug workaround, Linux needs the /dev/ in front of port name
+    const QList<QSerialPortInfo> ports = QSerialPortInfo::availablePorts();
+    for(const QSerialPortInfo &info : ports) {
+        QString label = info.description().isEmpty() ? info.portName()
+                : QString("%1 (%2)").arg(info.description(), info.portName());
+#ifdef Q_OS_WIN
+        QString portName = info.portName(); // e.g. COM3, as PortLatency looks it up in the registry
 #else
-        QString portName = it->portName;
+        QString portName = info.systemLocation(); // full device path, e.g. /dev/ttyUSB0
 #endif
         ui->cmbSerial->addItem(label, QVariant(portName));
         if(current == label) {
